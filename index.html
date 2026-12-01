@@ -129,6 +129,12 @@ async function analyse(symbol){
  if(!t15||t15!==t1||t1!==t4)return null;
  const direction=t15===1?"LONG":"SHORT",sign=t15;
  const rv=rsi(c),m=macd(c),a15=atr(k15);
+   if(!Number.isFinite(a15)||a15<=0)return null;
+
+ const live=await get(`/fapi/v1/ticker/price?symbol=${symbol}`);
+ const livePrice=Number(live.price);
+
+ if(!Number.isFinite(livePrice)||Math.abs(livePrice-price)>a15*0.25)return null;
  const lastVol=+k15.at(-1)[5];
  const avgVol=k15.slice(-21,-1).reduce((s,x)=>s+(+x[5]),0)/20;
  const volumeRatio=avgVol?lastVol/avgVol:0;
