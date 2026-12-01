@@ -190,7 +190,6 @@ function analyseSignal(k15,k1,k4,i){
  ];
 
  if(!Number.isFinite(a)||a<=0||!Number.isFinite(rv)||!Number.isFinite(m))return null;
-if(!checks.every(x=>x.ok))return null;
 return {sign,atr:a,checks};
 }
 
