@@ -124,13 +124,18 @@ async function analyse(symbol){
  const avgVol=k15.slice(-21,-1).reduce((s,x)=>s+(+x[5]),0)/20;
  const volumeRatio=avgVol?lastVol/avgVol:0;
  const e9=ema(c.slice(-80),9),e21=ema(c.slice(-100),21);
- let score=60,reasons=[];
- score+=12;reasons.push("15m, 1h and 4h trend aligned");
- if((sign===1&&e9>e21)||(sign===-1&&e9<e21)){score+=8;reasons.push("EMA alignment")}
- if((sign===1&&rv>=52&&rv<=70)||(sign===-1&&rv>=30&&rv<=48)){score+=7;reasons.push("RSI momentum")}
- if(m*sign>0){score+=6;reasons.push("MACD momentum")}
- if(volumeRatio>=1.2){score+=7;reasons.push("Volume expansion")}
- score=Math.min(100,score);
+ const checks=[
+  {ok:t15!==0&&t15===t1&&t1===t4,name:"15m, 1h and 4h trend aligned"},
+  {ok:(sign===1&&e9>e21)||(sign===-1&&e9<e21),name:"EMA alignment"},
+  {ok:(sign===1&&rv>=52&&rv<=70)||(sign===-1&&rv>=30&&rv<=48),name:"RSI momentum"},
+  {ok:m*sign>0,name:"MACD momentum"},
+  {ok:volumeRatio>=1.2,name:"Volume expansion"}
+ ];
+
+ if(!checks.every(x=>x.ok))return null;
+
+ const score=100;
+ const reasons=checks.map(x=>x.name);
  if(score<100)return null;
  const entry=price;
  const sl=entry-sign*a15*1.5;
