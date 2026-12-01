@@ -180,6 +180,19 @@ function card(s){
   let selectedTrade=null;
 
 async function prepareTrade(s){
+ try{
+  const live=await get(`/fapi/v1/ticker/price?symbol=${s.symbol}`);
+  const livePrice=Number(live.price);
+
+  if(!Number.isFinite(livePrice)||Math.abs(livePrice-s.entry)>s.a15*0.25){
+   alert("SIGNAL EXPIRED: Price moved more than 0.25 ATR. Scan again before preparing a trade.");
+   return;
+  }
+ }catch(e){
+  alert("Could not verify the latest Binance price. Please try again.");
+  return;
+ }
+
  selectedTrade=s;
 
  $("tradeDetails").innerHTML=`
