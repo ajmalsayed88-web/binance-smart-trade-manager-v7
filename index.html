@@ -151,7 +151,7 @@ async function analyse(symbol){
 
  const score=100;
  const reasons=checks.map(x=>x.name);
-  const entry=price;
+  const entry=livePrice;
  const sl=entry-sign*a15*0.5;
  const tp1=entry+sign*a15;
  const risk=Math.abs(entry-sl);
