@@ -171,6 +171,7 @@ function card(s){
  <div>Volume ratio<b>${s.volumeRatio.toFixed(2)}x</b></div>
  </div>
  <p class="muted">${s.reasons.join(" · ")}</p>
+ <button onclick='prepareTrade(${JSON.stringify(s).replace(/'/g,"&#39;")})'>Prepare Trade</button>
  </article>`;
 }
 async function startScan(){
