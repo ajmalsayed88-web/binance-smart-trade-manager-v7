@@ -1,0 +1,329 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>V7 Strategy Backtester</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1020;color:#e8edf7;font:14px Arial,sans-serif}
+header{padding:18px;background:#121a2d;border-bottom:1px solid #29334a}
+h1{font-size:20px;color:#f0b90b;margin:0 0 7px}
+main{max-width:1000px;margin:auto;padding:14px}
+.panel,.stat{background:#141e32;border:1px solid #293751;border-radius:10px;padding:14px;margin:12px 0}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+label{display:block;color:#9aa8bd;margin-bottom:6px}
+input,button{padding:11px;border-radius:7px;border:1px solid #40516e}
+input{background:#0d1729;color:white;width:130px}
+button{background:#f0b90b;color:#101522;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.stat span{color:#9aa8bd}
+.stat b{display:block;font-size:20px;margin-top:7px}
+.good{color:#35d69a}.bad{color:#ff7182}
+.muted{color:#9aa8bd;line-height:1.5}
+table{width:100%;border-collapse:collapse;margin-top:10px}
+td,th{padding:9px;text-align:left;border-bottom:1px solid #293751}
+th{color:#f0b90b}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<header>
+<h1>V7 STRATEGY BACKTESTER</h1>
+<small>15m Entry · 1h/4h Confirmation · TP1 Only · No Live Orders</small>
+</header>
+<main>
+<div class="panel">
+<h3>Backtest settings</h3>
+<div class="controls">
+<div>
+<label>USDT Perpetual Symbol</label>
+<input id="symbol" value="BTCUSDT">
+</div>
+<div>
+<label>Historical days</label>
+<input id="days" type="number" value="30" min="7" max="90">
+</div>
+<div>
+<label>Fee per side (%)</label>
+<input id="fee" type="number" value="0.05" step="0.01">
+</div>
+<div>
+<label>Slippage per side (%)</label>
+<input id="slippage" type="number" value="0.02" step="0.01">
+</div>
+<button id="run" onclick="runBacktest()">Run Backtest</button>
+</div>
+<p class="muted">
+Tests the current five-condition strategy. Entry is the next
+15-minute candle open. TP1 = 1 ATR; stop-loss = 1.5 ATR.
+Maximum holding period = 4 hours. Fees and slippage are estimated.
+</p>
+</div>
+
+<div id="status" class="muted">Ready to test.</div>
+<div id="summary"></div>
+<div class="panel">
+<h3>Recent trades</h3>
+<div class="scroll" id="results">No backtest performed yet.</div>
+</div>
+<div class="panel muted">
+<b>Important:</b> Historical results do not guarantee future performance.
+This is a research tool, not a live trading system. Funding payments,
+market impact and exchange execution differences are not included.
+</div>
+</main>
+<script>
+const API="https://fapi.binance.com";
+const $=id=>document.getElementById(id);
+const MS=60000;
+
+async function get(url){
+ const r=await fetch(API+url);
+ if(!r.ok)throw Error("Binance API error "+r.status);
+ return r.json();
+}
+
+async function candles(symbol,interval,start,end){
+ let all=[],cursor=start;
+ while(cursor<end){
+  const part=await get(
+   `/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=1500&startTime=${cursor}&endTime=${end}`
+  );
+  if(!Array.isArray(part))throw Error("Invalid Binance candle data");
+  if(!part.length)break;
+  all.push(...part);
+  cursor=Number(part[part.length-1][0])+1;
+  if(part.length<1500)break;
+ }
+ const duration={"15m":15,"1h":60,"4h":240}[interval]*MS;
+ return all.filter(x=>Number(x[0])+duration<=Date.now());
+}
+
+function ema(a,n){
+ if(a.length<n)return NaN;
+ const k=2/(n+1);
+ let v=a[0];
+ for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);
+ return v;
+}
+
+function rsi(a,n=14){
+ if(a.length<n+1)return NaN;
+ let g=0,l=0;
+ for(let i=a.length-n;i<a.length;i++){
+  const d=a[i]-a[i-1];
+  if(d>0)g+=d;else l-=d;
+ }
+ if(l===0)return 100;
+ return 100-100/(1+g/l);
+}
+
+function atr(k,n=14){
+ if(k.length<n+1)return NaN;
+ let sum=0;
+ for(let i=k.length-n;i<k.length;i++){
+  const h=+k[i][2],lo=+k[i][3],pc=+k[i-1][4];
+  sum+=Math.max(h-lo,Math.abs(h-pc),Math.abs(lo-pc));
+ }
+ return sum/n;
+}
+
+function macdHistogram(a){
+ if(a.length<40)return NaN;
+ const fast=[],slow=[];
+ for(let i=0;i<a.length;i++){
+  fast.push(ema(a.slice(0,i+1),12));
+  slow.push(ema(a.slice(0,i+1),26));
+ }
+ const line=fast.map((v,i)=>v-slow[i]);
+ return line[line.length-1]-ema(line.slice(-35),9);
+}
+
+function trend(k,index){
+ if(index<55)return 0;
+ const part=k.slice(0,index+1);
+ const c=part.map(x=>+x[4]);
+ const e20=ema(c.slice(-100),20);
+ const e50=ema(c.slice(-120),50);
+ const last=c[c.length-1];
+ return last>e20&&e20>e50?1:
+        last<e20&&e20<e50?-1:0;
+}
+
+function closedIndex(k,time,intervalMinutes){
+ let lo=0,hi=k.length-1,answer=-1;
+ while(lo<=hi){
+  const mid=(lo+hi)>>1;
+  if(+k[mid][0]+intervalMinutes*MS<=time){
+   answer=mid;lo=mid+1;
+  }else hi=mid-1;
+ }
+ return answer;
+}
+
+function analyseSignal(k15,k1,k4,i){
+ const c=k15.slice(0,i+1).map(x=>+x[4]);
+ const t15=trend(k15,i);
+ const time=+k15[i][0]+15*MS;
+ const i1=closedIndex(k1,time,60);
+ const i4=closedIndex(k4,time,240);
+ if(i1<55||i4<55||!t15)return null;
+
+ const t1=trend(k1,i1),t4=trend(k4,i4);
+ if(t15!==t1||t1!==t4)return null;
+
+ const sign=t15;
+ const rv=rsi(c);
+ const m=macdHistogram(c);
+ const a=atr(k15.slice(0,i+1));
+ const e9=ema(c.slice(-80),9);
+ const e21=ema(c.slice(-100),21);
+ const lastVol=+k15[i][5];
+ const previous=k15.slice(i-20,i).reduce((s,x)=>s+(+x[5]),0)/20;
+ const volumeRatio=previous?lastVol/previous:0;
+
+ const checks=[
+  t15===t1&&t1===t4,
+  sign===1?e9>e21:e9<e21,
+  sign===1?rv>=52&&rv<=70:rv>=30&&rv<=48,
+  m*sign>0,
+  volumeRatio>=1.2
+ ];
+ if(!checks.every(Boolean)||!Number.isFinite(a)||a<=0)return null;
+ return {sign,atr:a};
+}
+
+function simulate(k,i,signal,fee,slip){
+ const sign=signal.sign;
+ const entryRaw=+k[i+1][1];
+ const entry=entryRaw*(1+sign*slip);
+ const stop=entry-sign*signal.atr*1.5;
+ const target=entry+sign*signal.atr;
+ const maxExit=Math.min(i+16,k.length-1);
+
+ for(let j=i+1;j<=maxExit;j++){
+  const high=+k[j][2],low=+k[j][3];
+  const stopHit=sign===1?low<=stop:high>=stop;
+  const targetHit=sign===1?high>=target:low<=target;
+  let exitRaw,reason;
+
+  if(stopHit){
+   exitRaw=stop;reason="STOP";
+  }else if(targetHit){
+   exitRaw=target;reason="TP1";
+  }else if(j===maxExit){
+   exitRaw=+k[j][4];reason="TIME";
+  }else continue;
+
+  const exit=exitRaw*(1-sign*slip);
+  const gross=sign*(exit-entry)/entry;
+  const net=gross-2*fee;
+  return {
+   direction:sign===1?"LONG":"SHORT",
+   entry,exit,reason,
+   net:net*100,
+   bars:j-i
+  };
+ }
+ return null;
+}
+
+async function runBacktest(){
+ const button=$("run");
+ button.disabled=true;
+ $("summary").innerHTML="";
+ $("results").innerHTML="";
+ try{
+  const symbol=$("symbol").value.trim().toUpperCase();
+  const days=Number($("days").value);
+  const fee=Number($("fee").value)/100;
+  const slip=Number($("slippage").value)/100;
+  if(!/^[A-Z0-9]{5,25}$/.test(symbol))throw Error("Enter a valid symbol such as BTCUSDT.");
+  if(!Number.isInteger(days)||days<7||days>90)throw Error("Choose between 7 and 90 days.");
+  if(!Number.isFinite(fee)||fee<0||fee>0.01||!Number.isFinite(slip)||slip<0||slip>0.01)throw Error("Check fee and slippage values.");
+
+  $("status").textContent="Downloading historical Binance candles…";
+  const now=Date.now();
+  const start=now-days*86400000;
+  const warmup=start-10*86400000;
+  const end=now;
+
+  const [k15,k1,k4]=await Promise.all([
+   candles(symbol,"15m",warmup,end),
+   candles(symbol,"1h",warmup,end),
+   candles(symbol,"4h",warmup,end)
+  ]);
+  if(k15.length<150||k1.length<60||k4.length<60)
+   throw Error("Not enough historical candles for this test.");
+
+  $("status").textContent=`Testing ${symbol}: ${k15.length} 15m candles downloaded…`;
+  const trades=[];
+  let nextAllowed=0;
+  for(let i=120;i<k15.length-17;i++){
+   const signalTime=+k15[i][0]+15*MS;
+   if(signalTime<start||i<nextAllowed)continue;
+   const signal=analyseSignal(k15,k1,k4,i);
+   if(!signal)continue;
+   const trade=simulate(k15,i,signal,fee,slip);
+   if(trade){
+    trades.push(trade);
+    nextAllowed=i+trade.bars;
+   }
+  }
+  showResults(trades,symbol,days);
+  $("status").textContent=`Backtest complete: ${trades.length} completed trades on ${symbol}.`;
+ }catch(e){
+  $("status").textContent="Backtest failed: "+e.message;
+ }finally{
+  button.disabled=false;
+ }
+}
+
+function showResults(trades,symbol,days){
+ const wins=trades.filter(t=>t.net>0).length;
+ const losses=trades.length-wins;
+ const winRate=trades.length?wins/trades.length*100:0;
+ const tp=trades.filter(t=>t.reason==="TP1").length;
+ const stops=trades.filter(t=>t.reason==="STOP").length;
+ const sum=trades.reduce((s,t)=>s+t.net,0);
+ const avg=trades.length?sum/trades.length:0;
+ const long=trades.filter(t=>t.direction==="LONG");
+ const short=trades.filter(t=>t.direction==="SHORT");
+ const total=(arr)=>arr.reduce((s,t)=>s+t.net,0).toFixed(2);
+
+ $("summary").innerHTML=`
+ <div class="stats">
+  <div class="stat"><span>Total trades</span><b>${trades.length}</b></div>
+  <div class="stat"><span>Win rate</span><b>${winRate.toFixed(1)}%</b></div>
+  <div class="stat"><span>TP1 reached</span><b class="good">${tp}</b></div>
+  <div class="stat"><span>Stop-loss hits</span><b class="bad">${stops}</b></div>
+  <div class="stat"><span>Net trade returns*</span><b class="${sum>=0?"good":"bad"}">${sum.toFixed(2)}%</b></div>
+  <div class="stat"><span>Average / trade*</span><b>${avg.toFixed(3)}%</b></div>
+ </div>
+ <div class="panel">
+ <b>${symbol} · ${days} days</b>
+ <p class="muted">LONG: ${long.length} trades, ${total(long)}% summed returns ·
+ SHORT: ${short.length} trades, ${total(short)}% summed returns</p>
+ <p class="muted">Wins: ${wins} · Non-wins: ${losses}</p>
+ </div>
+ <p class="muted">*Returns are summed per-trade percentages, not compounded account growth. TIME exits are marked to market. Funding and market impact are excluded.</p>`;
+
+ if(!trades.length){
+  $("results").textContent="No completed signals found in this period. This is a result, not proof of a broken scanner.";
+  return;
+ }
+ $("results").innerHTML=`<table><thead><tr>
+ <th>#</th><th>Direction</th><th>Exit</th><th>Net %</th><th>Bars held</th>
+ </tr></thead><tbody>${trades.slice(-50).reverse().map((t,i)=>`
+ <tr><td>${trades.length-i}</td>
+ <td class="${t.direction==="LONG"?"good":"bad"}">${t.direction}</td>
+ <td>${t.reason}</td>
+ <td class="${t.net>=0?"good":"bad"}">${t.net.toFixed(3)}%</td>
+ <td>${t.bars}</td></tr>`).join("")}</tbody></table>`;
+}
+</script>
+</body>
+</html>
