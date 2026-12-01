@@ -268,7 +268,7 @@ async function startScan(){
     `<p class="muted">No qualified signals found so far. Waiting for scan to finish…</p>`;
   }
   $("signals").innerHTML=found.map(card).join("")||
-   `<p class="muted">No signals met the strict 100/100 filter. WAIT — no trade is better than a weak setup.</p>`;
+   `<p class="muted">No signals met all 5 required conditions. WAIT — no trade is better than a weak setup.</p>`;
   $("last").textContent="Updated "+new Date().toLocaleTimeString();
   $("status").textContent=`Scan complete: ${done} contracts checked, ${found.length} qualified signals, ${errors} API errors.`;
  }catch(e){
