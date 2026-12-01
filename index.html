@@ -149,7 +149,6 @@ async function analyse(symbol){
 
  if(!checks.every(x=>x.ok))return null;
 
- const score=checks.filter(x=>x.ok).length;
  const reasons=checks.map(x=>x.name);
   const entry=livePrice;
  const sl=entry-sign*a15*0.5;
