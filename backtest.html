@@ -133,12 +133,20 @@ function atr(k,n=14){
 
 function macdHistogram(a){
  if(a.length<40)return NaN;
- const fast=[],slow=[];
+
+ const fastK=2/13;
+ const slowK=2/27;
+ let fast=a[0],slow=a[0];
+ const line=[];
+
  for(let i=0;i<a.length;i++){
-  fast.push(ema(a.slice(0,i+1),12));
-  slow.push(ema(a.slice(0,i+1),26));
+  if(i>0){
+   fast=a[i]*fastK+fast*(1-fastK);
+   slow=a[i]*slowK+slow*(1-slowK);
+  }
+  line.push(fast-slow);
  }
- const line=fast.map((v,i)=>v-slow[i]);
+
  return line[line.length-1]-ema(line.slice(-35),9);
 }
 
