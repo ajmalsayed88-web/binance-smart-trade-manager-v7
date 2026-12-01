@@ -166,7 +166,7 @@ function fmt(n){return Number(n).toPrecision(7)}
 function card(s){
  return `<article class="signal ${s.direction==="SHORT"?"short":""}">
  <h3>${s.symbol} <span class="${s.direction==="LONG"?"green":"red"}">${s.direction}</span></h3>
- <span class="gold">Quality score: ${s.score}/100</span>
+ <span class="gold">Checks passed: ${s.score}/5</span>
  <div class="details">
  <div>Entry<b>${fmt(s.entry)}</b></div>
  <div>Stop loss<b class="red">${fmt(s.sl)}</b></div>
