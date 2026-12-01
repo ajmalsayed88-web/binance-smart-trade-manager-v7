@@ -113,7 +113,7 @@ async function analyse(symbol){
  const results=await Promise.all(intervals.map(i=>
   get(`/fapi/v1/klines?symbol=${symbol}&interval=${i}&limit=120`)
  ));
- const [k15,k30,k1,k4]=results;
+ const [k15,k30,k1,k4]=results.map(k=>k.slice(0,-1));
  if(results.some(k=>!Array.isArray(k)||k.length<60))return null;
  const c=k15.map(x=>+x[4]),price=c.at(-1);
  const t15=trend(k15),t1=trend(k1),t4=trend(k4);
