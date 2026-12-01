@@ -131,7 +131,7 @@ async function analyse(symbol){
  if(m*sign>0){score+=6;reasons.push("MACD momentum")}
  if(volumeRatio>=1.2){score+=7;reasons.push("Volume expansion")}
  score=Math.min(100,score);
- if(score<80)return null;
+ if(score<100)return null;
  const entry=price;
  const sl=entry-sign*a15*1.5;
  const tp1=entry+sign*a15;
