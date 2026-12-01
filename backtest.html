@@ -257,20 +257,59 @@ async function runBacktest(){
    throw Error("Not enough historical candles for this test.");
 
   $("status").textContent=`Testing ${symbol}: ${k15.length} 15m candles downloaded…`;
-  const trades=[];
-  let nextAllowed=0;
-  for(let i=120;i<k15.length-17;i++){
-   const signalTime=+k15[i][0]+15*MS;
-   if(signalTime<start||i<nextAllowed)continue;
-   const signal=analyseSignal(k15,k1,k4,i);
-   if(!signal||!signal.checks.every(x=>x.ok))continue;
-   const trade=simulate(k15,i,signal,fee,slip);
-   if(trade){
-    trades.push(trade);
-    nextAllowed=i+trade.bars;
+     const candidates=[];
+   const conditionPass=[0,0,0,0,0];
+
+   for(let i=120;i<k15.length-17;i++){
+    const signalTime=+k15[i][0]+15*MS;
+    if(signalTime<start)continue;
+
+    const signal=analyseSignal(k15,k1,k4,i);
+    if(!signal)continue;
+
+    signal.checks.forEach((c,n)=>{
+     if(c.ok)conditionPass[n]++;
+    });
+
+    candidates.push({i,signal});
    }
-  }
-  showResults(trades,symbol,days);
+
+   function testScenario(ignoreCondition=-1){
+    const scenarioTrades=[];
+    let nextAllowed=0;
+
+    for(const candidate of candidates){
+     const {i,signal}=candidate;
+     if(i<nextAllowed)continue;
+
+     const passed=signal.checks.every((c,n)=>
+      n===ignoreCondition||c.ok
+     );
+     if(!passed)continue;
+
+     const trade=simulate(k15,i,signal,fee,slip);
+     if(trade){
+      scenarioTrades.push(trade);
+      nextAllowed=i+trade.bars;
+     }
+    }
+    return scenarioTrades;
+   }
+
+   const trades=testScenario();
+   const diagnostics=conditionPass.map((count,n)=>({
+    name:[
+     "Trend alignment (15m/1h/4h)",
+     "EMA 9/21 alignment",
+     "RSI momentum range",
+     "MACD momentum",
+     "Volume expansion (1.2x)"
+    ][n],
+    passed:count,
+    result:testScenario(n)
+   }));
+
+   showResults(trades,symbol,days,diagnostics);
   $("status").textContent=`Backtest complete: ${trades.length} completed trades on ${symbol}.`;
  }catch(e){
   $("status").textContent="Backtest failed: "+e.message;
