@@ -164,6 +164,7 @@ function closedIndex(k,time,intervalMinutes){
  return answer;
 }
 
+
 function analyseSignal(k15,k1,k4,i){
  const c=k15.slice(0,i+1).map(x=>+x[4]);
  const t15=trend(k15,i);
@@ -173,27 +174,23 @@ function analyseSignal(k15,k1,k4,i){
  if(i1<55||i4<55||!t15)return null;
 
  const t1=trend(k1,i1),t4=trend(k4,i4);
- if(t15!==t1||t1!==t4)return null;
-
  const sign=t15;
- const rv=rsi(c);
- const m=macdHistogram(c);
- const a=atr(k15.slice(0,i+1));
- const e9=ema(c.slice(-80),9);
- const e21=ema(c.slice(-100),21);
+ const rv=rsi(c),m=macdHistogram(c),a=atr(k15.slice(0,i+1));
+ const e9=ema(c.slice(-80),9),e21=ema(c.slice(-100),21);
  const lastVol=+k15[i][5];
  const previous=k15.slice(i-20,i).reduce((s,x)=>s+(+x[5]),0)/20;
  const volumeRatio=previous?lastVol/previous:0;
 
  const checks=[
-  t15===t1&&t1===t4,
-  sign===1?e9>e21:e9<e21,
-  sign===1?rv>=52&&rv<=70:rv>=30&&rv<=48,
-  m*sign>0,
-  volumeRatio>=1.2
+  {name:"Trend alignment (15m/1h/4h)",ok:t15===t1&&t1===t4},
+  {name:"EMA 9/21 alignment",ok:sign===1?e9>e21:e9<e21},
+  {name:"RSI momentum range",ok:sign===1?rv>=52&&rv<=70:rv>=30&&rv<=48},
+  {name:"MACD momentum",ok:m*sign>0},
+  {name:"Volume expansion (1.2x)",ok:volumeRatio>=1.2}
  ];
- if(!checks.every(Boolean)||!Number.isFinite(a)||a<=0)return null;
- return {sign,atr:a};
+
+ if(!Number.isFinite(a)||a<=0||!Number.isFinite(rv)||!Number.isFinite(m))return null;
+ return {sign,atr:a,checks};
 }
 
 function simulate(k,i,signal,fee,slip){
