@@ -318,7 +318,7 @@ async function runBacktest(){
  }
 }
 
-function showResults(trades,symbol,days){
+function showResults(trades,symbol,days,diagnostics){
  const wins=trades.filter(t=>t.net>0).length;
  const losses=trades.length-wins;
  const winRate=trades.length?wins/trades.length*100:0;
@@ -346,6 +346,45 @@ function showResults(trades,symbol,days){
  <p class="muted">Wins: ${wins} · Non-wins: ${losses}</p>
  </div>
  <p class="muted">*Returns are summed per-trade percentages, not compounded account growth. TIME exits are marked to market. Funding and market impact are excluded.</p>`;
+  const diagnosticRows=diagnostics.map(d=>{
+  const t=d.result;
+  const wins=t.filter(x=>x.net>0);
+  const losses=t.filter(x=>x.net<=0);
+  const net=t.reduce((s,x)=>s+x.net,0);
+  const grossWin=wins.reduce((s,x)=>s+x.net,0);
+  const grossLoss=Math.abs(losses.reduce((s,x)=>s+x.net,0));
+  const pf=grossLoss? (grossWin/grossLoss).toFixed(2):
+   grossWin>0?"∞":"0.00";
+  const rate=t.length?(wins.length/t.length*100).toFixed(1):"0.0";
+
+  return `<tr>
+   <td>${d.name}</td>
+   <td>${d.passed}</td>
+   <td>${t.length}</td>
+   <td>${rate}%</td>
+   <td>${net.toFixed(2)}%</td>
+   <td>${pf}</td>
+  </tr>`;
+ }).join("");
+
+ $("summary").innerHTML+=`
+ <div class="panel">
+  <h3>Condition diagnostics — one condition removed at a time</h3>
+  <p class="muted">Each row tests the strategy while ignoring only that condition. Compare net returns and profit factor with the strict result above.</p>
+  <div class="scroll">
+   <table>
+    <thead><tr>
+     <th>Condition ignored</th>
+     <th>Passed</th>
+     <th>Trades</th>
+     <th>Win rate</th>
+     <th>Net %</th>
+     <th>PF</th>
+    </tr></thead>
+    <tbody>${diagnosticRows}</tbody>
+   </table>
+  </div>
+ </div>`;
 
  if(!trades.length){
   $("results").textContent="No completed signals found in this period. This is a result, not proof of a broken scanner.";
