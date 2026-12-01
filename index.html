@@ -128,7 +128,7 @@ async function analyse(symbol){
  const t15=trend(k15),t1=trend(k1),t4=trend(k4);
  if(!t15||t15!==t1||t1!==t4)return null;
  const direction=t15===1?"LONG":"SHORT",sign=t15;
- const rv=rsi(c),m=macd(c),a15=atr(k15),a30=atr(k30),a1=atr(k1);
+ const rv=rsi(c),m=macd(c),a15=atr(k15);
  const lastVol=+k15.at(-1)[5];
  const avgVol=k15.slice(-21,-1).reduce((s,x)=>s+(+x[5]),0)/20;
  const volumeRatio=avgVol?lastVol/avgVol:0;
