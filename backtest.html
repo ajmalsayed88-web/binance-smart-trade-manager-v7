@@ -264,7 +264,7 @@ async function runBacktest(){
    const signalTime=+k15[i][0]+15*MS;
    if(signalTime<start||i<nextAllowed)continue;
    const signal=analyseSignal(k15,k1,k4,i);
-   if(!signal)continue;
+   if(!signal||!signal.checks.every(x=>x.ok))continue;
    const trade=simulate(k15,i,signal,fee,slip);
    if(trade){
     trades.push(trade);
